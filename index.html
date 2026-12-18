@@ -1,6 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Christmas Jeopardy: Part 2.</title>
 <link href="https://fonts.googleapis.com/css2?family=VT323&family=Press+Start+2P&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
 <script>if(typeof Peer==='undefined')document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"><\/script>')</script>
 <style>
 :root{--bg:#0a0f2e;--red:#ff2b3d;--grn:#19e05a;--yel:#ffe229;--blu:#29b6ff;--pur:#b45cff;--ink:#fff}
@@ -30,6 +31,7 @@ h2{font-size:18px;line-height:1.5}
 .buzz:active{transform:translateY(10px);box-shadow:none}.buzz:disabled{background:#555}
 .row{display:flex;justify-content:space-between;gap:10px;padding:4px 8px;border-bottom:3px dashed #3b4a9a}
 .cf{position:fixed;top:-20px;width:10px;height:10px;pointer-events:none;z-index:30;animation:fall linear infinite}@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+.rc{position:absolute;transition:left 1.6s ease-out}
 .pop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--yel);color:#000;border:6px solid #000;font:20px 'Press Start 2P';padding:20px;z-index:60}
 input{font:26px 'VT323';padding:10px;width:100%;margin:6px 0;border:4px solid #fff;background:#000;color:#fff}
 .bar{border:4px solid #fff;padding:6px;margin:4px 0;color:#000;text-align:center}
@@ -92,11 +94,32 @@ function shuf(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function home(){$('app').innerHTML='<div class="panel" style="text-align:center;max-width:560px"><h2>CHRISTMAS JEOPARDY: PART 2.</h2><div class="av" style="margin:14px 0">'+AV.map(function(x,i){return '<div style="animation:pulse 1.5s steps(2) '+(i*.1)+'s infinite">'+IMG(i,64)+'</div>'}).join('')+'</div><button class="btn" onclick="hostStart()">HOST ON LAPTOP</button><button class="btn" style="background:var(--grn)" onclick="joinScreen()">JOIN ON PHONE</button></div>';
 var sv=localStorage.getItem('cj');if(sv){try{sv=JSON.parse(sv);$('app').insertAdjacentHTML('beforeend','<button class="btn next" style="font-size:14px;padding:16px 24px" onclick="rejoin()">REJOIN '+esc(NAMES[sv.av])+' ('+sv.code+')</button>')}catch(e){}}}
+/* ===== ABLY RELAY (paste your key below; leave as is to use the PeerJS fallback) ===== */
+var AK='PASTE_ABLY_KEY_HERE';
+function useAbly(){return typeof Ably!=='undefined'&&AK.indexOf('PASTE')<0}
+var AB,CH,JOINED=false,CID=(Math.random()+'').slice(2)+Date.now();
+function hostAbly(){H.code=rcode();H.cx={};H.ready=false;
+try{AB=new Ably.Realtime({key:AK,clientId:'host-'+H.code})}catch(e){hostFail('Could not start: '+e.message);return}
+CH=AB.channels.get('xmasjep-'+H.code);
+setTimeout(function(){if(!H.ready)hostFail('Could not reach the connection service. Check the internet and try again.')},12000);
+AB.connection.on('failed',function(){if(!H.ready)hostFail('Connection failed. Check the Ably key in the file.')});
+CH.subscribe('up',function(msg){var d=msg.data||{},c=H.cx[d.cid];if(!c)c=H.cx[d.cid]={open:true,cid:d.cid,send:function(m){CH.publish('dn:'+d.cid,m)}};c.open=true;hmsg(c,d.m)});
+CH.presence.subscribe('leave',function(pm){var c=H.cx[pm.clientId];if(!c)return;c.open=false;for(var k in H.players)if(H.players[k].conn===c)H.players[k].on=false;hrender()});
+CH.presence.enter({host:1},function(err){if(err){hostFail('Connection error: '+err.message);return}H.ready=true;$('stk').textContent='ROOM '+H.code;hrender()})}
+function connectAbly(code,av){CODE=code;ME=av;JOINED=false;clearTimeout(JT);if(AB)try{AB.close()}catch(e){}
+var re=!!PS;if(!re)$('app').innerHTML='<div class="panel" style="text-align:center"><h2>CONNECTING...</h2></div>';
+JT=setTimeout(function(){if(!PS){joinScreen();$('er').textContent='COULD NOT REACH THE HOST. CHECK THE CODE AND THAT THE HOST SCREEN IS OPEN.'}},15000);
+AB=new Ably.Realtime({key:AK,clientId:CID});CH=AB.channels.get('xmasjep-'+code);
+C={send:function(m){CH.publish('up',{cid:CID,m:m})}};
+CH.subscribe('dn:'+CID,function(msg){pmsg(msg.data)});
+CH.subscribe('S',function(msg){var d=msg.data||{},st=d.per&&d.per[ME];if(!JOINED||!st)return;if(d.g)st.g=d.g;pmsg(st)});
+AB.connection.on(function(sc){if(sc.current=='connected'&&JOINED)C.send({t:'join',av:ME,tok:TOK});else if(JOINED&&(sc.current=='disconnected'||sc.current=='suspended'))$('app').innerHTML='<div class="big" style="position:static;min-height:60vh"><h2>RECONNECTING...</h2>'+IMG(ME,96)+'</div>';else if(!JOINED&&sc.current=='failed'){joinScreen();$('er').textContent='CONNECTION FAILED'}});
+CH.presence.enter({av:av},function(){CH.presence.get(function(err,mem){var h=(mem||[]).some(function(x){return String(x.clientId).indexOf('host-')==0});if(!h){clearTimeout(JT);try{AB.close()}catch(e){}joinScreen();$('er').textContent='ROOM NOT FOUND. CHECK THE CODE AND KEEP THE HOST SCREEN OPEN.';return}C.send({t:'join',av:av,tok:TOK})})})}
 /* ===== HOST ===== */
 var H={players:{},phase:'lobby',round:0,used:{},clue:null,open:false,ex:[],cur:null,fin:{},log:[],found:{},t0:0},peer;
 function rcode(){var s='',L='ABCDEFGHJKLMNPQRSTUVWXYZ';for(var i=0;i<4;i++)s+=L[Math.floor(Math.random()*L.length)];return s}
 function hostFail(m){$('app').innerHTML='<div class="panel" style="max-width:560px"><h2>HOST ERROR</h2><p>'+m+'</p><button class="btn" onclick="home()">BACK</button><button class="btn" style="background:var(--grn)" onclick="hostStart()">TRY AGAIN</button></div>'}
-function hostStart(){startBG();if(typeof Peer==='undefined'){hostFail('The multiplayer library did not load. Open this file in Chrome or Safari from a hosted link (like Tiiny.host) with internet on, not inside a preview window.');return}
+function hostStart(){startBG();if(useAbly()){hostAbly();return}if(typeof Peer==='undefined'){hostFail('The multiplayer library did not load. Open this file in Chrome or Safari from a hosted link (like Tiiny.host) with internet on, not inside a preview window.');return}
 $('app').innerHTML='<div class="panel" style="text-align:center"><h2>STARTING HOST...</h2></div>';
 H.ready=false;H.code=rcode();try{peer=new Peer('xmasjep-'+H.code,ICE)}catch(e){hostFail('Could not start: '+e.message);return}
 setTimeout(function(){if(!H.ready)hostFail('Could not reach the connection server. Check the internet, turn off any VPN or ad blocker, and try again.')},10000);
@@ -104,20 +127,23 @@ peer.on('error',function(e){if(e.type=='unavailable-id'){hostStart()}else if(!H.
 peer.on('open',function(){H.ready=true;$('stk').textContent='ROOM '+H.code;hrender()});
 peer.on('connection',function(c){c.on('data',function(m){hmsg(c,m)});c.on('close',function(){for(var k in H.players)if(H.players[k].conn===c){H.players[k].on=false;hrender()}})})}
 function pst(p){var ph=H.phase;
-if(H.paused&&ph!='conn'&&ph!='prac')return {t:'s',ph:'wait',score:p.score,msg:'PAUSED'};
-if(ph=='clue'&&H.clue&&H.clue.pend==2&&H.clue.who==p.av)return {t:'s',ph:'ddw',score:p.score,max:Math.max(p.score,1000*(H.round+1))};
+if(H.paused&&ph!='conn'&&ph!='prac'&&ph!='p3')return {t:'s',ph:'wait',score:p.score,msg:'PAUSED'};
+if(ph=='clue'&&H.clue&&H.clue.pend==2&&H.clue.who==p.av)return {t:'s',ph:'ddw',score:p.score,max:1000*(H.round+1)};
 if(ph=='clue')return {t:'s',ph:'buzz',open:H.open&&H.ex.indexOf(p.av)<0,you:H.cur==p.av,score:p.score};
 if(ph=='final')return {t:'s',ph:'final',score:p.score,done:!!H.fin[p.av]};
+if(ph=='p3how')return {t:'s',ph:'how',score:p.score,ins:'p3'};
+if(ph=='p3'){var P=H.p3;return {t:'s',ph:'p3',score:p.score,prac:P.prac,i:P.i,n:P.list.length,q:P.list[P.i],st:P.st,done:P.ans[p.av]!=null,mine:P.ans[p.av]||'',res:P.res[p.av]||null}}
 if(ph=='how')return {t:'s',ph:'how',score:p.score};
 if(ph=='prac')return {t:'s',ph:'prac',score:p.score,t0:H.t0,g:PGROUPS.map(function(g){return {n:g.n,pts:g.pts,c:g.c,w:g.w}})};
 if(ph=='conn')return {t:'s',ph:'conn',score:p.score,t0:H.t0,g:GROUPS.map(function(g){return {n:g.n,pts:g.pts,c:g.c,w:g.w}})};
 return {t:'s',ph:'wait',score:p.score,msg:ph=='board'?'WATCH THE BIG SCREEN':ph=='lobby'?'WAITING FOR HOST':'CHECK THE STANDINGS'}}
-function pushAll(){for(var k in H.players){var p=H.players[k];if(p.conn&&p.conn.open)p.conn.send(pst(p))}}
+function pushAll(){if(CH&&H.cx){var per={},g=null;for(var k in H.players){var st=pst(H.players[k]);if(st.g){g=st.g;delete st.g}per[k]=st}CH.publish('S',{per:per,g:g});return}for(var k in H.players){var p=H.players[k];if(p.conn&&p.conn.open)p.conn.send(pst(p))}}
 function hmsg(c,m){var p=H.players[m.av];if(m.t!='join'){p=null;for(var k in H.players)if(H.players[k].conn===c)p=H.players[k]}
 if(m.t=='join'){if(p&&p.on&&p.tok!=m.tok&&p.conn&&p.conn.open){c.send({t:'no',why:'THAT CHARACTER IS TAKEN'});return}
 if(!p)p=H.players[m.av]={av:m.av,score:0};p.conn=c;p.tok=m.tok;p.on=true;c.send({t:'ok',av:m.av});c.send(pst(p));hrender();return}
 if(!p)return;
 if(m.t=='buzz'&&H.phase=='clue'&&!H.paused&&H.open&&H.ex.indexOf(p.av)<0){H.open=false;H.bz=1;H.first=p.av;H.cur=p.av;sfx('bz');startTimer();pushAll();hrender()}
+if(m.t=='p3a'&&H.phase=='p3'&&!H.paused&&H.p3.st=='ask'&&H.p3.ans[p.av]==null){H.p3.ans[p.av]=String(m.a).slice(0,40);sfx('tap');if(p.conn)p.conn.send(pst(p));p3Check();hrender()}
 if(m.t=='ddw'&&H.phase=='clue'&&H.clue&&H.clue.pend==2&&H.clue.who==p.av){ddSet(m.w)}
 if(m.t=='wager'){H.fin[p.av]={w:Math.max(0,Math.min(p.score,+m.w||0)),a:m.a};pushAll();hrender()}
 if(m.t=='found'&&H.phase=='conn'){var g=GROUPS[m.g],k=p.av+'_'+m.g;if(g&&!H.found[k]){H.found[k]=1;p.score+=g.pts;H.log.unshift(NAMES[p.av]+' found '+g.n+' +'+g.pts);sfx('good');pushAll();hrender()}}}
@@ -125,11 +151,11 @@ function board(){var d=0;ROUNDS[H.round].forEach(function(c,ci){c.q.forEach(func
 function pickClue(ci,i){var k=H.round+'_'+ci+'_'+i;if(H.used[k])return;H.used[k]=1;H.clue={c:ci,i:i,v:200*(i+1)*(H.round+1),q:ROUNDS[H.round][ci].q[i]};H.flip=false;H.ex=[];H.cur=null;H.phase='clue';var dd=isDD(k);H.clue.dd=dd;H.clue.pend=dd;H.bz=0;H.first=null;H.open=!dd;sfx(dd?'dd':'tap');pushAll();hrender()}
 function isDD(k){if(!H.dd){H.dd={};[[0,1],[1,2]].forEach(function(r){var n=0;while(n<r[1]){var c=Math.floor(Math.random()*5),i=1+Math.floor(Math.random()*4),kk=r[0]+'_'+c+'_'+i;if(!H.dd[kk]){H.dd[kk]=1;n++}}})}return !!H.dd[k]}
 function ddPlayer(av){H.clue.pend=2;H.clue.who=av;pushAll();hrender()}
-function ddSet(w){var p=H.players[H.clue.who],mx=Math.max(p.score,1000*(H.round+1));w=parseInt(w);if(isNaN(w))w=0;H.clue.v=Math.max(0,Math.min(mx,w));H.clue.pend=0;H.cur=H.clue.who;H.first=H.clue.who;H.bz=1;H.open=false;sfx('tap');startTimer();pushAll();hrender()}
-function ddHost(){var p=H.players[H.clue.who],mx=Math.max(p.score,1000*(H.round+1)),w=prompt('Wager for '+NAMES[H.clue.who]+' (0 to '+mx+')',Math.min(500,mx));if(w!==null)ddSet(w)}
+function ddSet(w){var p=H.players[H.clue.who],mx=1000*(H.round+1);w=parseInt(w);if(isNaN(w))w=0;H.clue.v=Math.max(0,Math.min(mx,w));H.clue.pend=0;H.cur=H.clue.who;H.first=H.clue.who;H.bz=1;H.open=false;sfx('tap');startTimer();pushAll();hrender()}
+function ddHost(){var p=H.players[H.clue.who],mx=1000*(H.round+1),w=prompt('Wager for '+NAMES[H.clue.who]+' (0 to '+mx+')',Math.min(500,mx));if(w!==null)ddSet(w)}
 function adj(av,d){H.players[av].score+=d;pushAll();hrender()}
 function setScore(av){var v=prompt('Set score for '+NAMES[av],H.players[av].score);if(v===null)return;v=parseInt(v);if(isNaN(v))return;H.players[av].score=v;pushAll();hrender()}
-function pause(){H.paused=!H.paused;if(H.paused)clearInterval(H.tm);else if(H.phase=='clue'&&H.cur!=null&&H.clue&&!H.clue.pend&&H.tl>0)startTimer(H.tl);pushAll();hrender()}
+function pause(){H.paused=!H.paused;if(H.paused){clearInterval(H.tm);clearInterval(H.pt)}else if(H.phase=='p3'&&H.p3.st=='ask'&&H.p3.tl>0)p3Run();else if(H.phase=='clue'&&H.cur!=null&&H.clue&&!H.clue.pend&&H.tl>0)startTimer(H.tl);pushAll();hrender()}
 function closeClue(){clearInterval(H.tm);H.clue=null;H.open=false;H.bz=0;H.first=null;H.phase='board';pushAll();if(board()>=25){H.phase='trans';hrender();sfx('round');setTimeout(function(){if(H.round==0){H.round=1;H.phase='board'}else{H.phase='final'}pushAll();hrender()},2800)}else hrender()}
 var ANSWER_SECS=10;function startTimer(n){clearInterval(H.tm);H.tl=n||ANSWER_SECS;H.tm=setInterval(function(){H.tl--;var e=$('tmr');if(e)e.textContent=H.tl;if(H.tl<=3&&H.tl>0)sfx('untap');if(H.tl<=0){clearInterval(H.tm);judge(false)}},1000)}
 function judge(ok){clearInterval(H.tm);var p=H.players[H.cur];if(!p)return;if(ok){p.score+=H.clue.v;H.picker=p.av;sfx('good')}else{p.score-=H.clue.v;sfx('bad')}H.ex.push(p.av);H.cur=null;H.open=false;H.flip=true;pushAll();hrender()}
@@ -137,11 +163,40 @@ function mark(i,ok){var f=H.fin[i],p=H.players[i];if(f.m)return;f.m=1;p.score+=o
 function go(ph){H.phase=ph;if(ph=='conn'||ph=='prac'){H.t0=Date.now();H.log=[]}if(ph=='podium')sfx('win');else sfx('round');pushAll();hrender()}
 function standings(t,nx,lab){var ps=Object.keys(H.players).map(function(k){return H.players[k]}).sort(function(a,b){return b.score-a.score});
 return '<div class="panel"><h2>'+t+'</h2>'+ps.map(function(p,i){return '<div class="row"><span>'+(i+1)+'. '+esc(NAMES[p.av])+'</span><b>'+p.score+'</b></div>'}).join('')+'</div>'+(nx?'<button class="btn next" onclick="'+nx+'">'+lab+'</button>':'')}
-var INSTR=['You see 16 tiles. They make 4 hidden groups of 4 tiles that share something in common.','Tap 4 tiles you think belong together, then tap SUBMIT.','Right: the group is revealed in its color and you score points. Wrong: you lose 1 of your 10 lives.','ONE AWAY! means 3 of your 4 tiles belong together.','Yellow is easiest (400 points), then green (800), blue (1200), and purple is hardest (2000).','SHUFFLE mixes the tiles. DESELECT ALL clears your picks. A GIVE UP? button appears after 5 minutes.','First comes a practice round with Christmas tiles. It does not count for points.'];
+var INSTR=['You see 16 tiles. They make 4 hidden groups of 4 tiles that share something in common.','Tap 4 tiles you think belong together, then tap SUBMIT.','Right: the group is revealed in its color and you score points. Wrong: you lose 1 of your 10 lives.'];
 var PGROUPS=[{n:'CHRISTMAS CHARACTERS',pts:0,c:'#ffe229',w:['SANTA','ELF','GRINCH','RUDOLPH']},{n:'ON THE TREE',pts:0,c:'#19e05a',w:['ORNAMENT','TINSEL','STAR','LIGHTS']},{n:'CHRISTMAS TREATS',pts:0,c:'#29b6ff',w:['CANDY CANE','EGGNOG','FRUITCAKE','COOKIE']},{n:'ON A PRESENT',pts:0,c:'#b45cff',w:['RIBBON','BOW','WRAPPING PAPER','TAG']}];
-function instr(){return '<div style="text-align:left;font-size:26px">'+INSTR.map(function(t,i){return '<p>'+(i+1)+'. '+t+'</p>'}).join('')+'</div>'}
-function howHTML(){return '<div class="panel"><h2>HOW TO PLAY CONNECTIONS</h2>'+instr()+'</div><button class="btn next" onclick="go(\'prac\')">NEXT</button>'}
+function instr(a){a=a||INSTR;return '<div style="text-align:left;font-size:26px">'+a.map(function(t,i){return '<p>'+(i+1)+'. '+t+'</p>'}).join('')+'</div>'}
+function howHTML(a,nx,t){return '<div class="panel"><h2>'+(t||'HOW TO PLAY CONNECTIONS')+'</h2>'+instr(a)+'</div><button class="btn next" onclick="'+(nx||"go('prac')")+'">NEXT</button>'}
 function pracHTML(){return '<div class="panel"><h2>PRACTICE ROUND - NO POINTS</h2><div>Everyone plays on their phone. Try it out!</div><div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:10px">'+shuf(PGROUPS.reduce(function(a,g){return a.concat(g.w)},[])).map(function(w){return '<div class="t" style="cursor:default">'+esc(w)+'</div>'}).join('')+'</div></div><button class="btn next" onclick="go(\'conn\')">NEXT</button>'}
+/* ===== PART 3: RARE ANSWER RACE (edit titles and prompts here) ===== */
+var P3_TITLE='PART 3: TITLE GOES HERE',P3_SECS=25,P3_SCALE=1;
+var P3_PROMPTS=['Name a Christmas song','Name something you hang on a Christmas tree','Name a Christmas food','Name a Christmas movie','FAMILY PROMPT 1 (replace me)','FAMILY PROMPT 2 (replace me)','FAMILY PROMPT 3 (replace me)'];
+var P3_PRAC='Name something you see at Christmas';
+var INSTR3=['A prompt appears on the big screen. You have 25 seconds to type one answer on your phone.','The fewer people give the same answer as you, the more points you get. A one of a kind answer earns the most.','Your avatar races across the big screen as you score. First comes one practice prompt for no points.'];
+function onlineCount(){var n=0;for(var k in H.players)if(H.players[k].on)n++;return n}
+function norm(a){return String(a).toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\b(the|a|an|of)\b/g,' ').replace(/\s+/g,' ').trim().replace(/s$/,'')}
+function lev(a,b){var m=a.length,n=b.length,d=[],i,j;for(i=0;i<=m;i++)d[i]=[i];for(j=1;j<=n;j++)d[0][j]=j;for(i=1;i<=m;i++)for(j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return d[m][n]}
+function p3Tier(c,N){if(c==1)return {t:'ONE OF A KIND',p:1000};var x=c/N;if(x<.15)return {t:'RARE',p:700};if(x<.3)return {t:'UNCOMMON',p:400};return {t:'COMMON',p:200}}
+function p3Score(){H.p3.grp.forEach(function(g){var t=p3Tier(g.pl.length,Math.max(2,onlineCount()));g.tier=t.t;g.pts=t.p*P3_SCALE})}
+function p3Group(){var P=H.p3,gs=[];Object.keys(P.ans).forEach(function(av){var raw=P.ans[av],n=norm(raw),g=null;for(var i=0;i<gs.length;i++){var d=lev(gs[i].n,n),L=Math.max(n.length,gs[i].n.length);if(n&&(d==0||(L>=5&&d<=1)||(L>=9&&d<=2))){g=gs[i];break}}if(!g){g={n:n,label:raw,pl:[],rej:!n};gs.push(g)}g.pl.push(+av)});gs.sort(function(a,b){return b.pl.length-a.pl.length});P.grp=gs;p3Score()}
+function startP3(prac){H.phase='p3';H.p3={prac:prac,list:prac?[P3_PRAC]:P3_PROMPTS,i:0};p3Start()}
+function p3Start(){var P=H.p3;P.st='ask';P.tl=P3_SECS;P.ans={};P.res={};P.grp=[];P.sel=null;P.awarded=false;sfx('round');pushAll();hrender();p3Run()}
+function p3Run(){clearInterval(H.pt);H.pt=setInterval(function(){H.p3.tl--;var e=$('p3t');if(e)e.textContent=H.p3.tl;if(H.p3.tl<=3&&H.p3.tl>0)sfx('untap');if(H.p3.tl<=0)p3End()},1000)}
+function p3End(){clearInterval(H.pt);if(!H.p3||H.p3.st!='ask')return;H.p3.st='rev';p3Group();sfx('round');pushAll();hrender()}
+function p3Check(){if(Object.keys(H.p3.ans).length>=onlineCount())p3End()}
+function p3Click(i){var P=H.p3;if(P.awarded)return;if(P.sel==null)P.sel=i;else if(P.sel==i)P.sel=null;else{P.grp[P.sel].pl=P.grp[P.sel].pl.concat(P.grp[i].pl);P.grp.splice(i,1);P.sel=null;p3Score()}hrender()}
+function p3Rej(i){if(H.p3.awarded)return;H.p3.grp[i].rej=!H.p3.grp[i].rej;hrender()}
+function p3Award(){var P=H.p3;if(P.awarded)return;P.awarded=true;P.res={};P.grp.forEach(function(g){var pts=g.rej?0:g.pts;g.pl.forEach(function(av){P.res[av]={pts:pts,tier:g.rej?'REJECTED':g.tier};if(!P.prac){var p=H.players[av];p.score+=pts;p.p3=(p.p3||0)+pts}})});for(var k in H.players)if(!P.res[k])P.res[k]={pts:0,tier:'NO ANSWER'};sfx('good');pushAll();hrender()}
+function p3Next(){H.p3.i++;p3Start()}
+function raceHTML(){var ks=Object.keys(H.players),n=Math.max(ks.length,1),lh=Math.max(26,Math.min(48,Math.floor(380/n)));H.prev=H.prev||{};
+return '<div class="panel" style="position:relative;padding:8px"><div style="position:absolute;right:6%;top:0;bottom:0;border-right:6px dashed #fff"></div>'+ks.map(function(k){var pr=H.prev[k]==null?6:H.prev[k];return '<div style="position:relative;height:'+lh+'px;border-bottom:2px dotted #3b4a9a"><div class="rc" id="rc'+k+'" style="left:'+pr+'%;top:0;display:flex;align-items:center;gap:4px">'+IMG(k,lh-2)+'<span style="font-size:16px">'+esc(NAMES[k])+'</span></div></div>'}).join('')+'</div>'}
+function raceGo(){var mx=P3_PROMPTS.length*1000*P3_SCALE;H.prev=H.prev||{};for(var k in H.players){var l=6+78*Math.min(1,((H.players[k].p3||0)/mx)),e=$('rc'+k);if(e)e.style.left=l+'%';H.prev[k]=l}}
+function p3HTML(){var P=H.p3,h='<div class="panel"><div class="pf" style="font-size:12px;color:var(--yel)">'+(P.prac?'PRACTICE ROUND - NO POINTS':esc(P3_TITLE)+' - PROMPT '+(P.i+1)+' OF '+P.list.length)+'</div><h2 style="font-size:clamp(20px,4vw,40px)">'+esc(P.list[P.i])+'</h2>';
+if(P.st=='ask')h+='<div class="pf" style="font-size:36px;color:var(--yel)" id="p3t">'+P.tl+'</div><div>'+Object.keys(P.ans).length+' / '+onlineCount()+' ANSWERED</div></div>';
+else{h+=(P.awarded?'':'<div style="font-size:20px;color:#9fb0ff">Click one answer, then another to MERGE them. REJECT removes an answer.</div>')+P.grp.map(function(g,i){return '<div class="row" style="cursor:pointer;font-size:26px;align-items:center;'+(P.sel===i?'background:#ffe229;color:#000;':'')+(g.rej?'opacity:.4;text-decoration:line-through;':'')+'" onclick="p3Click('+i+')"><span>'+esc(g.label)+' x'+g.pl.length+'</span><span style="display:flex;gap:2px">'+g.pl.map(function(a){return IMG(a,28)}).join('')+'</span><span>'+(g.rej?'REJECTED':g.tier+' +'+g.pts)+'</span>'+(P.awarded?'':'<button class="btn" style="padding:4px 8px;font-size:10px;margin:0" onclick="event.stopPropagation();p3Rej('+i+')">'+(g.rej?'RESTORE':'REJECT')+'</button>')+'</div>'}).join('')+'</div>';
+h+=P.awarded?'<button class="btn next" onclick="'+(P.prac?'startP3(false)':(P.i<P.list.length-1?'p3Next()':"go('stand3')"))+'">NEXT</button>':'<button class="btn next" onclick="p3Award()">AWARD POINTS</button>'}
+return h+(P.prac?'':raceHTML())}
+function p3send(){var v=$('p3a').value.trim();if(!v)return;C.send({t:'p3a',a:v})}
 function hrender(){var h='',ph=H.phase,a=$('app');
 if(ph=='lobby'){h='<div class="panel"><h2>JOIN CODE</h2><div class="code">'+H.code+'</div><div style="text-align:center">Open this page on your phone, tap JOIN, enter the code, pick your character.</div></div><div class="panel av">'+AV.map(function(x,i){var p=H.players[i];return '<div class="card '+(p&&p.on?'on':'off')+'">'+IMG(i,64)+esc(NAMES[i])+'</div>'}).join('')+'</div><button class="btn next" onclick="go(\'board\')">START</button>'}
 else if(ph=='board'||ph=='trans'||ph=='clue'){h='<div class="panel"><h2>ROUND '+(H.round+1)+(H.round?' - DOUBLE POINTS':'')+'</h2><div class="grid board">'+ROUNDS[H.round].map(function(c){return '<div class="cat" title="'+esc(c.d)+'" onclick="alert(this.title)">'+esc(c.t)+'</div>'}).join('')+[0,1,2,3,4].map(function(i){return ROUNDS[H.round].map(function(c,ci){var u=H.used[H.round+'_'+ci+'_'+i];return '<div class="tile'+(u?' used':'')+'" onclick="pickClue('+ci+','+i+')">'+(200*(i+1)*(H.round+1))+'</div>'}).join('')}).join('')+'</div><div class="av" style="margin-top:10px">'+Object.keys(H.players).map(function(k){var p=H.players[k];return '<div class="card '+(H.picker==p.av?'on':'')+(p.on?'':' off')+'" style="cursor:default">'+IMG(p.av,40)+'<div style="font-size:16px">'+esc(NAMES[p.av])+'</div><div onclick="setScore('+p.av+')" style="cursor:pointer">'+p.score+'</div><button class="btn" style="padding:2px 8px;margin:1px;font-size:10px" onclick="adj('+p.av+',-100)">-</button><button class="btn" style="padding:2px 8px;margin:1px;font-size:10px" onclick="adj('+p.av+',100)">+</button></div>'}).join('')+'</div></div>';
@@ -152,13 +207,15 @@ if(ph=='clue'&&H.clue.pend){h+='<div class="big"><h1 style="font-size:clamp(28px
 else if(ph=='final'){h='<div class="panel"><h2>FINAL: '+esc(FINAL.cat)+'</h2><div class="panel" style="cursor:pointer;font-size:34px;background:'+(H.ff?'#0e7a3a':'#101845')+'" onclick="H.ff=!H.ff;sfx(\'tap\');hrender()">'+(H.ff?'ANSWER: '+esc(FINAL.ans):esc(FINAL.clue))+'<div class="pf" style="font-size:10px;margin-top:10px;color:var(--yel)">CLICK CARD TO FLIP</div></div>'+Object.keys(H.players).map(function(k){var p=H.players[k],f=H.fin[k];return '<div class="row"><span>'+esc(NAMES[k])+' ('+p.score+')</span><span>'+(f?esc(f.a||'')+' | wager '+f.w+(f.m?' done':' <button class="btn" style="padding:6px;font-size:10px" onclick="mark('+k+',true)">RIGHT</button><button class="btn" style="padding:6px;font-size:10px" onclick="mark('+k+',false)">WRONG</button>'):'waiting')+'</span></div>'}).join('')+'</div><button class="btn next" onclick="go(\'stand1\')">NEXT</button>'}
 else if(ph=='stand1')h=standings('PART 1 STANDINGS',"go('how')",'NEXT');
 else if(ph=='how')h=howHTML();
+else if(ph=='p3how')h=howHTML(INSTR3,'startP3(true)',P3_TITLE);
+else if(ph=='p3')h=p3HTML();
 else if(ph=='prac')h=pracHTML();
 else if(ph=='conn'){var ps=Object.keys(H.players).map(function(k){return H.players[k]}).sort(function(a,b){return b.score-a.score});
 h='<div class="panel"><h2>CONNECTIONS</h2><div class="grid" style="grid-template-columns:repeat(4,1fr)">'+shuf(GROUPS.reduce(function(a,g){return a.concat(g.w)},[])).map(function(w){return '<div class="t" style="cursor:default">'+esc(w)+'</div>'}).join('')+'</div></div><div class="panel"><h2>LEADERBOARD</h2>'+ps.map(function(p){return '<div class="row"><span>'+esc(NAMES[p.av])+'</span><b>'+p.score+'</b></div>'}).join('')+'<h2 style="margin-top:14px">FOUND</h2>'+H.log.slice(0,8).map(function(l){return '<div>'+esc(l)+'</div>'}).join('')+'</div><button class="btn next" onclick="go(\'stand2\')">NEXT</button>'}
-else if(ph=='stand2')h=standings('PART 2 STANDINGS',"go('stand3')",'NEXT');
+else if(ph=='stand2')h=standings('PART 2 STANDINGS',"go('p3how')",'NEXT');
 else if(ph=='podium')h=podium();
-else if(ph=='stand3')h=standings('PART 3 COMING SOON',"go('podium')",'NEXT');
-if(ph!='lobby')h+='<button class="btn" style="position:fixed;top:6px;right:6px;z-index:70;margin:0" onclick="pause()">'+(H.paused?'RESUME':'PAUSE')+'</button>';if(H.paused)h+='<div class="big" style="z-index:65"><h1>PAUSED</h1></div>';a.innerHTML=h}
+else if(ph=='stand3')h=standings('FINAL STANDINGS',"go('podium')",'NEXT');
+if(ph!='lobby')h+='<button class="btn" style="position:fixed;top:6px;right:6px;z-index:70;margin:0" onclick="pause()">'+(H.paused?'RESUME':'PAUSE')+'</button>';if(H.paused)h+='<div class="big" style="z-index:65"><h1>PAUSED</h1></div>';a.innerHTML=h;if(ph=='p3')setTimeout(raceGo,60)}
 function podium(){var ps=Object.keys(H.players).map(function(k){return H.players[k]}).sort(function(x,y){return y.score-x.score}).slice(0,3),cf='';for(var i=0;i<60;i++)cf+='<div class="cf" style="left:'+(Math.random()*100)+'vw;background:'+['#ff2b3d','#19e05a','#ffe229','#29b6ff','#b45cff'][i%5]+';animation-duration:'+(2+Math.random()*3)+'s;animation-delay:'+(Math.random()*3)+'s"></div>';
 var hh=[200,130,90],cc=['#ffd700','#c0c0c0','#cd7f32'];
 var cols=[1,0,2].map(function(r){var p=ps[r];if(!p)return '<div style="width:150px"></div>';return '<div style="text-align:center;width:150px">'+IMG(p.av,110)+'<div class="pf" style="font-size:12px;margin:6px 0">'+esc(NAMES[p.av])+'</div><div class="pf" style="height:'+hh[r]+'px;background:'+cc[r]+';border:4px solid #fff;color:#000;font-size:28px;padding-top:10px">'+(r+1)+'<div style="font-size:14px;margin-top:8px">'+p.score+'</div></div></div>'}).join('');
@@ -170,22 +227,23 @@ function pick(i){ME=i;sfx('tap');for(var k=0;k<AV.length;k++)$('c'+k).className=
 function doJoin(){var c=$('cd').value.toUpperCase();if(c.length!=4||ME==null){$('er').textContent='ENTER 4 LETTER CODE AND PICK A CHARACTER';return}connect(c,ME)}
 function rejoin(){var s=JSON.parse(localStorage.getItem('cj'));connect(s.code,s.av)}
 var P,retry,JT;
-function connect(code,av){CODE=code;ME=av;clearTimeout(retry);clearTimeout(JT);if(P)try{P.destroy()}catch(e){}
+function connect(code,av){if(useAbly()){connectAbly(code,av);return}CODE=code;ME=av;clearTimeout(retry);clearTimeout(JT);if(P)try{P.destroy()}catch(e){}
 var re=!!PS;if(!re)$('app').innerHTML='<div class="panel" style="text-align:center"><h2>CONNECTING...</h2></div>';
 JT=setTimeout(function(){if(!re&&!PS){joinScreen();$('er').textContent='COULD NOT REACH THE HOST. CHECK THE CODE, KEEP THE HOST SCREEN OPEN, AND TRY WI-FI.'}},15000);
 P=new Peer(undefined,ICE);P.on('open',function(){C=P.connect('xmasjep-'+code,{reliable:true});C.on('open',function(){C.send({t:'join',av:av,tok:TOK})});C.on('data',pmsg);C.on('close',lost)});
 P.on('error',function(e){if(re||PS){lost();return}clearTimeout(JT);joinScreen();$('er').textContent=e.type=='peer-unavailable'?'ROOM NOT FOUND. CHECK THE CODE AND KEEP THE HOST SCREEN OPEN.':'CONNECTION ERROR: '+e.type})}
 function lost(){$('app').innerHTML='<div class="big" style="position:static;min-height:60vh"><h2>RECONNECTING...</h2>'+IMG(ME,96)+'</div>';retry=setTimeout(function(){connect(CODE,ME)},3000)}
 var G=null,PS=null;
-function pmsg(m){clearTimeout(JT);if(m.t=='no'){joinScreen();$('er').textContent=m.why;return}
-if(m.t=='ok'){localStorage.setItem('cj',JSON.stringify({code:CODE,av:ME}));return}
-if(m.t=='s'){var was=PS&&PS.ph;PS=m;document.body.style.background='';if(m.ph=='conn'||m.ph=='prac'){if(was!=m.ph){startConn(m);G.prac=(m.ph=='prac');crender()}return}G=null;prender()}}
+function pmsg(m){clearTimeout(JT);if(m.t=='no'){JOINED=false;if(AB)try{AB.close()}catch(e){}joinScreen();$('er').textContent=m.why;return}
+if(m.t=='ok'){JOINED=true;localStorage.setItem('cj',JSON.stringify({code:CODE,av:ME}));return}
+if(m.t=='s'){var was=PS&&PS.ph;PS=m;document.body.style.background='';if(m.ph=='conn'||m.ph=='prac'){if(was!=m.ph){startConn(m);G.prac=(m.ph=='prac');crender()}else if(G)crender();return}G=null;prender()}}
 function head(){return '<div class="panel" style="display:flex;align-items:center;gap:12px;margin:0 auto 10px">'+IMG(ME,48)+'<div style="flex:1">'+esc(NAMES[ME])+'</div><b class="pf" style="font-size:14px">'+PS.score+'</b></div>'}
 function prender(){var m=PS,h=head();document.body.style.background=(m.ph=='buzz'&&m.you)?'#0e7a3a':(m.ph=='buzz'&&!m.open)?'#3a0a12':'';
 if(m.ph=='wait')h+='<div class="panel" style="text-align:center"><h2>'+m.msg+'</h2></div>';
 if(m.ph=='buzz')h+='<button class="buzz" '+(m.open?'':'disabled')+' onclick="C.send({t:\'buzz\'});sfx(\'buzz\')">'+(m.you?'YOU!':m.open?'BUZZ':'LOCKED')+'</button>';
 if(m.ph=='ddw')h+='<div class="panel"><h2>DAILY DOUBLE!</h2>Wager (0 to '+m.max+')<input id="dw" type="number" inputmode="numeric" min="0"><button class="btn" onclick="C.send({t:\'ddw\',w:$(\'dw\').value})">LOCK IN WAGER</button></div>';
-if(m.ph=='how')h+='<div class="panel"><h2>HOW TO PLAY</h2>'+instr()+'<div class="pf" style="font-size:12px;color:var(--yel)">WAIT FOR THE HOST</div></div>';
+if(m.ph=='how')h+='<div class="panel"><h2>HOW TO PLAY</h2>'+instr(m.ins=='p3'?INSTR3:null)+'<div class="pf" style="font-size:12px;color:var(--yel)">WAIT FOR THE HOST</div></div>';
+if(m.ph=='p3')h+='<div class="panel"><div class="pf" style="font-size:12px;color:var(--yel)">'+(m.prac?'PRACTICE - NO POINTS':'PROMPT '+(m.i+1)+' OF '+m.n)+'</div><h2>'+esc(m.q)+'</h2>'+(m.st=='ask'?(m.done?'<div>ANSWER LOCKED IN: '+esc(m.mine)+'</div>':'<input id="p3a" maxlength="40" placeholder="Your answer" autocomplete="off"><button class="btn" onclick="p3send()">SUBMIT</button>'):(m.res?'<div class="pf" style="font-size:14px">'+esc(m.res.tier)+'</div><div class="pf" style="font-size:28px;color:var(--yel)">+'+m.res.pts+'</div>':'<div>WAITING FOR THE HOST...</div>'))+'</div>';
 if(m.ph=='final')h+=m.done?'<div class="panel"><h2>ANSWER LOCKED IN</h2></div>':'<div class="panel"><h2>FINAL JEOPARDY</h2>Wager (0 to '+Math.max(0,m.score)+')<input id="wg" type="number" inputmode="numeric" min="0"><input id="an" placeholder="Your answer"><button class="btn" onclick="C.send({t:\'wager\',w:$(\'wg\').value,a:$(\'an\').value})">LOCK IN</button></div>';
 $('app').innerHTML=h}
 /* connections on phone */
