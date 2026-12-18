@@ -1,0 +1,170 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Christmas Jeopardy: Part 2.</title>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Press+Start+2P&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>if(typeof Peer==='undefined')document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"><\/script>')</script>
+<style>
+:root{--bg:#0a0f2e;--red:#ff2b3d;--grn:#19e05a;--yel:#ffe229;--blu:#29b6ff;--pur:#b45cff;--ink:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);background-image:radial-gradient(#fff 1px,transparent 1px),radial-gradient(#ffe229 1px,transparent 1px);background-size:48px 48px,80px 80px;background-position:0 0,20px 30px;color:var(--ink);font-family:'VT323',monospace;font-size:24px;min-height:100vh;padding:56px 12px 24px}
+h1,h2,.pf{font-family:'Press Start 2P',monospace;font-weight:400}
+h2{font-size:18px;line-height:1.5}
+.sticker{position:fixed;top:8px;left:8px;z-index:50;background:var(--red);border:4px solid #fff;box-shadow:4px 4px 0 #000;padding:6px 8px;font:10px 'Press Start 2P';display:flex;gap:8px;align-items:center;animation:pulse 1.2s steps(2) infinite}
+.sticker button{font:10px 'Press Start 2P';background:var(--yel);border:3px solid #000;padding:4px}
+@keyframes pulse{50%{transform:scale(1.06) rotate(-1deg)}}
+.btn{font:14px 'Press Start 2P';background:var(--blu);color:#000;border:4px solid #fff;box-shadow:4px 4px 0 #000;padding:14px;cursor:pointer;margin:4px}
+.btn:active{transform:translate(4px,4px);box-shadow:none}.btn:disabled{opacity:.4}
+.next{background:var(--red);color:#fff;font-size:26px;padding:28px 56px;border-radius:50%/40%;border-color:#ffe229;display:block;margin:20px auto}
+.panel{background:#16205a;border:4px solid #fff;box-shadow:6px 6px 0 #000;padding:14px;margin:10px auto;max-width:1100px}
+.px{image-rendering:pixelated;display:block;margin:auto}
+.grid{display:grid;gap:8px}.av{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.card{background:#101845;border:4px solid #fff;text-align:center;padding:6px;cursor:pointer;font-size:20px}
+.card.on{border-color:var(--grn)}.card.off{opacity:.35}
+.code{font:60px 'Press Start 2P';color:var(--yel);text-align:center;letter-spacing:10px}
+.board{grid-template-columns:repeat(5,1fr)}
+.cat{background:var(--red);border:4px solid #fff;padding:8px;text-align:center;font:11px 'Press Start 2P';min-height:64px;display:flex;align-items:center;justify-content:center;cursor:help}
+.tile{background:var(--blu);color:#000;border:4px solid #fff;font:20px 'Press Start 2P';padding:20px 4px;text-align:center;cursor:pointer}
+.tile.used{background:#101845;color:#101845;cursor:default}
+.t{background:#fff;color:#000;border:4px solid #000;box-shadow:3px 3px 0 #333;padding:14px 4px;text-align:center;font-size:22px;min-height:70px;display:flex;align-items:center;justify-content:center;cursor:pointer;word-break:break-word}
+.t.sel{background:var(--yel);transform:translate(2px,2px)}
+.big{position:fixed;inset:0;background:rgba(5,8,30,.94);z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:34px}
+.buzz{width:min(80vw,320px);height:min(80vw,320px);border-radius:50%;background:var(--red);border:10px solid #fff;box-shadow:0 10px 0 #000;font:28px 'Press Start 2P';color:#fff;margin:20px auto;display:block}
+.buzz:active{transform:translateY(10px);box-shadow:none}.buzz:disabled{background:#555}
+.row{display:flex;justify-content:space-between;gap:10px;padding:4px 8px;border-bottom:3px dashed #3b4a9a}
+.pop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--yel);color:#000;border:6px solid #000;font:20px 'Press Start 2P';padding:20px;z-index:60}
+input{font:26px 'VT323';padding:10px;width:100%;margin:6px 0;border:4px solid #fff;background:#000;color:#fff}
+.bar{border:4px solid #fff;padding:6px;margin:4px 0;color:#000;text-align:center}
+@media(max-width:700px){.tile{font-size:12px}.cat{font-size:8px}.code{font-size:36px}}
+@media(prefers-reduced-motion:reduce){.sticker{animation:none}}
+</style></head><body>
+<div class="sticker"><span>CHRISTMAS JEOPARDY: PART 2.</span><button id="sfxb" onclick="toggleSfx()">SFX ON</button></div>
+<div id="app"></div><div id="ov"></div>
+<script>
+/* ===== EDIT ME: names, clues, categories ===== */
+var NAMES=['PLAYER 1','PLAYER 2','PLAYER 3','PLAYER 4','PLAYER 5','PLAYER 6','PLAYER 7','PLAYER 8','PLAYER 9','PLAYER 10','PLAYER 11','PLAYER 12'];
+function mk(r){var o=[];for(var c=0;c<5;c++){var q=[];for(var i=0;i<5;i++)q.push(['Round '+r+' clue '+(c+1)+'-'+(i+1)+' (replace me)','Answer '+(c+1)+'-'+(i+1)]);o.push({t:'CATEGORY '+(c+1),d:'Description for category '+(c+1)+'. Replace me.',q:q})}return o}
+var ROUNDS=[mk(1),mk(2)];
+var FINAL={cat:'FINAL CATEGORY',clue:'Final clue goes here (replace me)',ans:'Final answer'};
+var GROUPS=[
+{n:'YELLOW',pts:400,c:'#ffe229',w:['SNOW','SLED','COCOA','MITTEN']},
+{n:'GREEN',pts:800,c:'#19e05a',w:['ELF','TREE','WREATH','HOLLY']},
+{n:'BLUE',pts:1200,c:'#29b6ff',w:['STAR','BELL','CANDLE','TINSEL']},
+{n:'PURPLE',pts:2000,c:'#b45cff',w:['ISLAND','HAWAIIAN GIRL','CHOCOLATE COFFEE','VAN GOGH BROTHER']}];
+var GIVEUP_MS=300000,LIVES=10;
+/* ===== avatars (16x16 code-drawn sprites) ===== */
+var SK=['#f1c27d','#e0ac69','#c68642','#8d5524'];
+var AV=[
+{s:0,h:'#3a2410',w:'#8b5a2b',p:'#fff',x:'Brown reindeer sweater'},
+{s:1,h:'#222',w:'#2a6bd6',p:'#fff',x:'Blue Santa Paws sweater'},
+{s:0,h:'#6b3a1a',w:'#e02424',p:'#fff',x:'Red Santa sweater'},
+{s:1,h:'#111',w:'#0e7a3a',p:'#fff',x:'Green festive sweater'},
+{s:2,h:'#222',w:'#19a34a',p:'#e02424',x:'Green and red sweater'},
+{s:0,h:'#999',w:'#a33',p:'#222',hat:'santa',x:'Plaid and Santa hat'},
+{s:1,h:'#4a2a12',w:'#7a4a22',p:'#fff',x:'Fuzzy reindeer sweater'},
+{s:0,h:'#2b1a10',w:'#7a1030',p:'#fff',hat:'bean',hc:'#e02424',x:'Burgundy and beanie'},
+{s:1,h:'#555',w:'#1a2a5a',p:'#fff',hat:'trap',g:1,x:'Navy and trapper hat'},
+{s:0,h:'#3a2410',w:'#e02424',p:'#19e05a',x:'Red and green knit'},
+{s:1,h:'#111',w:'#19a34a',p:'#fff',hat:'santa',x:'Santa hat, snowflakes'},
+{s:0,h:'#aaa',w:'#c0392b',p:'#ffd700',x:'Red and gold knit'}];
+var URLS={};
+function spr(a){var c=document.createElement('canvas');c.width=c.height=16;var x=c.getContext('2d');function r(k,X,Y,w,h){x.fillStyle=k;x.fillRect(X,Y,w,h)}
+var s=SK[a.s];r(a.h,4,2,8,3);r(a.h,3,4,1,3);r(a.h,12,4,1,3);r(s,4,4,8,5);r(a.h,4,4,8,1);
+r('#111',6,6,1,1);r('#111',9,6,1,1);r('#c33',7,8,2,1);if(a.g){r('#111',5,5,3,1);r('#111',8,5,3,1)}
+r(a.w,3,9,10,5);r(a.w,2,9,1,4);r(a.w,13,9,1,4);r(s,2,13,1,1);r(s,13,13,1,1);
+r(a.p,5,11,1,1);r(a.p,8,10,1,1);r(a.p,10,12,1,1);r(a.p,6,13,1,1);r('#333',4,14,3,2);r('#333',9,14,3,2);
+if(a.hat=='santa'){r('#e02424',4,0,8,3);r('#fff',3,3,10,1);r('#fff',11,0,2,2)}
+if(a.hat=='bean'){r(a.hc,4,1,8,3);r('#19e05a',6,1,1,3);r('#19e05a',9,1,1,3);r('#fff',4,3,8,1);r('#fff',7,0,2,1)}
+if(a.hat=='trap'){r('#7a4a22',3,1,10,3);r('#7a4a22',2,4,2,3);r('#7a4a22',12,4,2,3)}
+return c.toDataURL()}
+function IMG(i,z){if(!URLS[i])URLS[i]=spr(AV[i]);return '<img class="px" src="'+URLS[i]+'" width="'+z+'" height="'+z+'">'}
+/* ===== sound ===== */
+var AC,MUTE=false;
+var SN={tap:[[660,.05]],untap:[[440,.05]],shuf:[[300,.05],[500,.05],[400,.05]],buzz:[[880,.08],[1100,.12]],one:[[700,.1],[700,.1],[900,.2]],bad:[[200,.15],[150,.25]],good:[[523,.08],[659,.08],[784,.15]],round:[[392,.1],[523,.1],[659,.1],[784,.1],[1047,.3]],win:[[523,.12],[523,.12],[523,.25],[523,.12],[523,.12],[523,.25],[523,.12],[659,.12],[392,.2],[440,.1],[523,.4]]};
+function sfx(k){if(MUTE)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();var t=AC.currentTime;SN[k].forEach(function(n){var o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=n[0];g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+n[1]);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+n[1]);t+=n[1]})}catch(e){}}
+function toggleSfx(){MUTE=!MUTE;document.getElementById('sfxb').textContent=MUTE?'SFX OFF':'SFX ON'}
+var $=function(i){return document.getElementById(i)};
+function shuf(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function home(){$('app').innerHTML='<div class="panel" style="text-align:center;max-width:560px"><h2>CHRISTMAS JEOPARDY: PART 2.</h2><div class="av" style="margin:14px 0">'+[0,1,2,3,4,5,6,7,8,9,10,11].map(function(i){return '<div style="animation:pulse 1.5s steps(2) '+(i*.1)+'s infinite">'+IMG(i,64)+'</div>'}).join('')+'</div><button class="btn" onclick="hostStart()">HOST ON LAPTOP</button><button class="btn" style="background:var(--grn)" onclick="joinScreen()">JOIN ON PHONE</button></div>';
+var sv=localStorage.getItem('cj');if(sv){try{sv=JSON.parse(sv);$('app').insertAdjacentHTML('beforeend','<button class="btn next" style="font-size:14px;padding:16px 24px" onclick="rejoin()">REJOIN '+esc(NAMES[sv.av])+' ('+sv.code+')</button>')}catch(e){}}}
+/* ===== HOST ===== */
+var H={players:{},phase:'lobby',round:0,used:{},clue:null,open:false,ex:[],cur:null,fin:{},log:[],found:{},t0:0},peer;
+function rcode(){var s='',L='ABCDEFGHJKLMNPQRSTUVWXYZ';for(var i=0;i<4;i++)s+=L[Math.floor(Math.random()*L.length)];return s}
+function hostFail(m){$('app').innerHTML='<div class="panel" style="max-width:560px"><h2>HOST ERROR</h2><p>'+m+'</p><button class="btn" onclick="home()">BACK</button><button class="btn" style="background:var(--grn)" onclick="hostStart()">TRY AGAIN</button></div>'}
+function hostStart(){if(typeof Peer==='undefined'){hostFail('The multiplayer library did not load. Open this file in Chrome or Safari from a hosted link (like Tiiny.host) with internet on, not inside a preview window.');return}
+$('app').innerHTML='<div class="panel" style="text-align:center"><h2>STARTING HOST...</h2></div>';
+H.ready=false;H.code=rcode();try{peer=new Peer('xmasjep-'+H.code)}catch(e){hostFail('Could not start: '+e.message);return}
+setTimeout(function(){if(!H.ready)hostFail('Could not reach the connection server. Check the internet, turn off any VPN or ad blocker, and try again.')},10000);
+peer.on('error',function(e){if(e.type=='unavailable-id'){hostStart()}else if(!H.ready)hostFail('Connection error: '+e.type+'.')});
+peer.on('open',function(){H.ready=true;hrender()});
+peer.on('connection',function(c){c.on('data',function(m){hmsg(c,m)});c.on('close',function(){for(var k in H.players)if(H.players[k].conn===c){H.players[k].on=false;hrender()}})})}
+function pst(p){var ph=H.phase;
+if(ph=='clue')return {t:'s',ph:'buzz',open:H.open&&H.ex.indexOf(p.av)<0,you:H.cur==p.av,score:p.score};
+if(ph=='final')return {t:'s',ph:'final',score:p.score,done:!!H.fin[p.av]};
+if(ph=='conn')return {t:'s',ph:'conn',score:p.score,t0:H.t0,g:GROUPS.map(function(g){return {n:g.n,pts:g.pts,c:g.c,w:g.w}})};
+return {t:'s',ph:'wait',score:p.score,msg:ph=='board'?'WATCH THE BIG SCREEN':ph=='lobby'?'WAITING FOR HOST':'CHECK THE STANDINGS'}}
+function pushAll(){for(var k in H.players){var p=H.players[k];if(p.conn&&p.conn.open)p.conn.send(pst(p))}}
+function hmsg(c,m){var p=H.players[m.av];
+if(m.t=='join'){if(p&&p.on&&p.tok!=m.tok&&p.conn&&p.conn.open){c.send({t:'no',why:'THAT CHARACTER IS TAKEN'});return}
+if(!p)p=H.players[m.av]={av:m.av,score:0};p.conn=c;p.tok=m.tok;p.on=true;c.send({t:'ok',av:m.av});c.send(pst(p));hrender();return}
+if(!p)return;
+if(m.t=='buzz'&&H.phase=='clue'&&H.open&&H.ex.indexOf(p.av)<0){H.open=false;H.cur=p.av;sfx('buzz');pushAll();hrender()}
+if(m.t=='wager'){H.fin[p.av]={w:Math.max(0,Math.min(p.score,+m.w||0)),a:m.a};pushAll();hrender()}
+if(m.t=='found'){var g=GROUPS[m.g],k=p.av+'_'+m.g;if(g&&!H.found[k]){H.found[k]=1;p.score+=g.pts;H.log.unshift(NAMES[p.av]+' found '+g.n+' +'+g.pts);sfx('good');pushAll();hrender()}}}
+function board(){var d=0;ROUNDS[H.round].forEach(function(c,ci){c.q.forEach(function(q,i){if(H.used[H.round+'_'+ci+'_'+i])d++})});return d}
+function pickClue(ci,i){var k=H.round+'_'+ci+'_'+i;if(H.used[k])return;H.used[k]=1;H.clue={c:ci,i:i,v:200*(i+1)*(H.round+1),q:ROUNDS[H.round][ci].q[i]};H.open=true;H.ex=[];H.cur=null;H.phase='clue';sfx('tap');pushAll();hrender()}
+function closeClue(){H.clue=null;H.open=false;H.phase='board';pushAll();if(board()>=25){H.phase='trans';hrender();sfx('round');setTimeout(function(){if(H.round==0){H.round=1;H.phase='board'}else{H.phase='final'}pushAll();hrender()},2800)}else hrender()}
+function judge(ok){var p=H.players[H.cur];if(!p)return;if(ok){p.score+=H.clue.v;sfx('good');closeClue()}else{p.score-=H.clue.v;sfx('bad');H.ex.push(p.av);H.cur=null;H.open=H.ex.length<Object.keys(H.players).length;if(!H.open){closeClue();return}pushAll();hrender()}}
+function mark(i,ok){var f=H.fin[i],p=H.players[i];if(f.m)return;f.m=1;p.score+=ok?f.w:-f.w;sfx(ok?'good':'bad');pushAll();hrender()}
+function go(ph){H.phase=ph;if(ph=='conn'){H.t0=Date.now();H.log=[]}if(ph=='stand3')sfx('win');else sfx('round');pushAll();hrender()}
+function standings(t,nx,lab){var ps=Object.keys(H.players).map(function(k){return H.players[k]}).sort(function(a,b){return b.score-a.score});
+return '<div class="panel"><h2>'+t+'</h2>'+ps.map(function(p,i){return '<div class="row"><span>'+(i+1)+'. '+esc(NAMES[p.av])+'</span><b>'+p.score+'</b></div>'}).join('')+'</div>'+(nx?'<button class="btn next" onclick="'+nx+'">'+lab+'</button>':'')}
+function hrender(){var h='',ph=H.phase,a=$('app');
+if(ph=='lobby'){h='<div class="panel"><h2>JOIN CODE</h2><div class="code">'+H.code+'</div><div style="text-align:center">Open this page on your phone, tap JOIN, enter the code, pick your character.</div></div><div class="panel av">'+AV.map(function(x,i){var p=H.players[i];return '<div class="card '+(p&&p.on?'on':'off')+'">'+IMG(i,64)+esc(NAMES[i])+'</div>'}).join('')+'</div><button class="btn next" onclick="go(\'board\')">START</button>'}
+else if(ph=='board'||ph=='trans'||ph=='clue'){h='<div class="panel"><h2>ROUND '+(H.round+1)+(H.round?' - DOUBLE POINTS':'')+'</h2><div class="grid board">'+ROUNDS[H.round].map(function(c){return '<div class="cat" title="'+esc(c.d)+'" onclick="alert(this.title)">'+esc(c.t)+'</div>'}).join('')+[0,1,2,3,4].map(function(i){return ROUNDS[H.round].map(function(c,ci){var u=H.used[H.round+'_'+ci+'_'+i];return '<div class="tile'+(u?' used':'')+'" onclick="pickClue('+ci+','+i+')">'+(200*(i+1)*(H.round+1))+'</div>'}).join('')}).join('')+'</div><div class="av" style="margin-top:10px">'+Object.keys(H.players).map(function(k){var p=H.players[k];return '<div class="card '+(p.on?'':'off')+'" style="cursor:default">'+IMG(p.av,40)+p.score+'</div>'}).join('')+'</div></div>';
+if(ph=='trans')h+='<div class="big"><h1>'+(H.round==0?'ROUND 2<br><br>DOUBLE POINTS':'FINAL JEOPARDY')+'</h1></div>';
+if(ph=='clue'){var cu=H.cur!=null;h+='<div class="big"><div class="pf" style="font-size:16px;color:var(--yel)">'+esc(ROUNDS[H.round][H.clue.c].t)+' - '+H.clue.v+'</div><p style="max-width:900px">'+esc(H.clue.q[0])+'</p>'+(cu?IMG(H.cur,120)+'<div class="pf" style="font-size:14px">'+esc(NAMES[H.cur])+'</div><div><button class="btn" style="background:var(--grn)" onclick="judge(true)">CORRECT</button><button class="btn" style="background:var(--red);color:#fff" onclick="judge(false)">WRONG</button></div>':'<div class="pf" style="font-size:14px">'+(H.open?'BUZZERS OPEN':'')+'</div>')+'<div style="font-size:22px;color:#9fb0ff">Answer: '+esc(H.clue.q[1])+'</div><button class="btn" onclick="closeClue()">SKIP / CLOSE</button></div>'}}
+else if(ph=='final'){h='<div class="panel"><h2>FINAL: '+esc(FINAL.cat)+'</h2><p style="font-size:34px">'+esc(FINAL.clue)+'</p><p style="color:#9fb0ff">Answer: '+esc(FINAL.ans)+'</p>'+Object.keys(H.players).map(function(k){var p=H.players[k],f=H.fin[k];return '<div class="row"><span>'+esc(NAMES[k])+' ('+p.score+')</span><span>'+(f?esc(f.a||'')+' | wager '+f.w+(f.m?' done':' <button class="btn" style="padding:6px;font-size:10px" onclick="mark('+k+',true)">RIGHT</button><button class="btn" style="padding:6px;font-size:10px" onclick="mark('+k+',false)">WRONG</button>'):'waiting')+'</span></div>'}).join('')+'</div><button class="btn next" onclick="go(\'stand1\')">NEXT</button>'}
+else if(ph=='stand1')h=standings('PART 1 STANDINGS',"go('conn')",'NEXT');
+else if(ph=='conn'){var ps=Object.keys(H.players).map(function(k){return H.players[k]}).sort(function(a,b){return b.score-a.score});
+h='<div class="panel"><h2>CONNECTIONS</h2><div class="grid" style="grid-template-columns:repeat(4,1fr)">'+shuf(GROUPS.reduce(function(a,g){return a.concat(g.w)},[])).map(function(w){return '<div class="t" style="cursor:default">'+esc(w)+'</div>'}).join('')+'</div></div><div class="panel"><h2>LEADERBOARD</h2>'+ps.map(function(p){return '<div class="row"><span>'+esc(NAMES[p.av])+'</span><b>'+p.score+'</b></div>'}).join('')+'<h2 style="margin-top:14px">FOUND</h2>'+H.log.slice(0,8).map(function(l){return '<div>'+esc(l)+'</div>'}).join('')+'</div><button class="btn next" onclick="go(\'stand2\')">NEXT</button>'}
+else if(ph=='stand2')h=standings('PART 2 STANDINGS',"go('stand3')",'NEXT');
+else if(ph=='stand3')h=standings('PART 3 COMING SOON',"alert('Part 3 not built yet')",'NEXT');
+a.innerHTML=h}
+/* ===== PLAYER ===== */
+var C,ME=null,CODE,TOK=localStorage.getItem('cjt')||(Math.random()+'').slice(2);localStorage.setItem('cjt',TOK);
+function joinScreen(){$('app').innerHTML='<div class="panel" style="max-width:520px"><h2>ROOM CODE</h2><input id="cd" maxlength="4" autocapitalize="characters" placeholder="ABCD"><h2>PICK YOUR CHARACTER</h2><div class="av">'+AV.map(function(x,i){return '<div class="card" id="c'+i+'" onclick="pick('+i+')">'+IMG(i,64)+esc(NAMES[i])+'</div>'}).join('')+'</div><button class="btn next" style="font-size:16px;padding:20px" onclick="doJoin()">JOIN</button><div id="er" style="color:var(--yel)"></div></div>'}
+function pick(i){ME=i;sfx('tap');for(var k=0;k<12;k++)$('c'+k).className='card'+(k==i?' on':'')}
+function doJoin(){var c=$('cd').value.toUpperCase();if(c.length!=4||ME==null){$('er').textContent='ENTER 4 LETTER CODE AND PICK A CHARACTER';return}connect(c,ME)}
+function rejoin(){var s=JSON.parse(localStorage.getItem('cj'));connect(s.code,s.av)}
+var P,retry;
+function connect(code,av){CODE=code;ME=av;clearTimeout(retry);if(P)try{P.destroy()}catch(e){}
+P=new Peer();P.on('open',function(){C=P.connect('xmasjep-'+code,{reliable:true});
+C.on('open',function(){C.send({t:'join',av:av,tok:TOK})});
+C.on('data',pmsg);C.on('close',lost)});
+P.on('error',function(){lost()})}
+function lost(){$('app').innerHTML='<div class="big" style="position:static;min-height:60vh"><h2>RECONNECTING...</h2>'+IMG(ME,96)+'</div>';retry=setTimeout(function(){connect(CODE,ME)},3000)}
+var G=null,PS=null;
+function pmsg(m){if(m.t=='no'){joinScreen();$('er').textContent=m.why;return}
+if(m.t=='ok'){localStorage.setItem('cj',JSON.stringify({code:CODE,av:ME}));return}
+if(m.t=='s'){var was=PS&&PS.ph;PS=m;if(m.ph=='conn'){if(was!='conn')startConn(m);return}G=null;prender()}}
+function head(){return '<div class="panel" style="display:flex;align-items:center;gap:12px;margin:0 auto 10px">'+IMG(ME,48)+'<div style="flex:1">'+esc(NAMES[ME])+'</div><b class="pf" style="font-size:14px">'+PS.score+'</b></div>'}
+function prender(){var m=PS,h=head();
+if(m.ph=='wait')h+='<div class="panel" style="text-align:center"><h2>'+m.msg+'</h2></div>';
+if(m.ph=='buzz')h+='<button class="buzz" '+(m.open?'':'disabled')+' onclick="C.send({t:\'buzz\'});sfx(\'buzz\')">'+(m.you?'YOU!':m.open?'BUZZ':'WAIT')+'</button>';
+if(m.ph=='final')h+=m.done?'<div class="panel"><h2>ANSWER LOCKED IN</h2></div>':'<div class="panel"><h2>FINAL JEOPARDY</h2>Wager (0 to '+Math.max(0,m.score)+')<input id="wg" type="number" inputmode="numeric" min="0"><input id="an" placeholder="Your answer"><button class="btn" onclick="C.send({t:\'wager\',w:$(\'wg\').value,a:$(\'an\').value})">LOCK IN</button></div>';
+$('app').innerHTML=h}
+/* connections on phone */
+function startConn(m){var t=[];m.g.forEach(function(g,gi){g.w.forEach(function(w){t.push({w:w,g:gi})})});G={tiles:shuf(t),sel:[],lives:LIVES,done:[],out:false,msg:'',t0:m.t0,show:Date.now()-m.t0>=GIVEUP_MS,g:m.g,rev:false};
+setTimeout(function(){if(G&&!G.show){G.show=true;crender()}},Math.max(0,GIVEUP_MS-(Date.now()-m.t0)));crender()}
+function crender(){if(!G)return;var h=head()+'<div class="panel" style="margin:0 auto"><div class="pf" style="font-size:12px">LIVES '+G.lives+'/'+LIVES+'</div>';
+G.done.forEach(function(gi){var g=G.g[gi];h+='<div class="bar" style="background:'+g.c+'"><b>'+g.n+'</b> '+g.w.join(', ')+'</div>'});
+if(G.lives>0&&!G.rev){h+='<div class="grid" style="grid-template-columns:repeat(4,1fr)">';G.tiles.forEach(function(t,i){if(G.done.indexOf(t.g)<0)h+='<div class="t'+(G.sel.indexOf(i)>=0?' sel':'')+'" onclick="ctap('+i+')" style="font-size:'+(t.w.length>9?'15':'20')+'px">'+esc(t.w)+'</div>'});h+='</div><div style="text-align:center;margin-top:10px"><button class="btn" onclick="cshuf()">SHUFFLE</button><button class="btn" onclick="G.sel=[];crender()">CLEAR</button><button class="btn" style="background:var(--grn)" onclick="csub()" '+(G.sel.length==4?'':'disabled')+'>SUBMIT</button>'+(G.show?'<button class="btn" style="background:var(--pur);color:#fff" onclick="cgive()">GIVE UP?</button>':'')+'</div>'}
+else{if(G.lives<=0)G.g.forEach(function(g,gi){if(G.done.indexOf(gi)<0)h+='<div class="bar" style="background:'+g.c+'"><b>'+g.n+'</b> '+g.w.join(', ')+'</div>'});h+='<h2>'+(G.done.length==4?'ALL FOUND!':'GAME OVER')+'</h2>'}
+$('app').innerHTML=h+'</div>'+(G.msg?'<div class="pop">'+G.msg+'</div>':'');if(G.msg)setTimeout(function(){G.msg='';crender()},1100)}
+function ctap(i){var k=G.sel.indexOf(i);if(k>=0){G.sel.splice(k,1);sfx('untap')}else if(G.sel.length<4){G.sel.push(i);sfx('tap')}crender()}
+function cshuf(){G.tiles=shuf(G.tiles);G.sel=[];sfx('shuf');crender()}
+function csub(){var c={};G.sel.forEach(function(i){var g=G.tiles[i].g;c[g]=(c[g]||0)+1});var best=-1;for(var g in c)if(c[g]>(c[best]||0))best=g;
+if(c[best]==4){G.done.push(+best);C.send({t:'found',g:+best});G.sel=[];if(G.done.length==4)sfx('win')}
+else{G.lives--;G.msg=c[best]==3?'ONE AWAY!':'WRONG!';sfx(c[best]==3?'one':'bad');G.sel=[]}crender()}
+function cgive(){G.rev=true;G.lives=0;crender()}
+home();
+</script></body></html>
