@@ -119,7 +119,7 @@ function toggleSfx(){MUTE=!MUTE;document.getElementById('sfxb').textContent=MUTE
 var $=function(i){return document.getElementById(i)};
 function shuf(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function home(){$('app').innerHTML='<div class="panel" style="text-align:center;max-width:560px"><h2>CHRISTMAS JEOPARDY: PART 2.</h2><div class="av" style="margin:14px 0">'+AV.map(function(x,i){return '<div style="animation:pulse 1.5s steps(2) '+(i*.1)+'s infinite">'+IMG(i,64)+'</div>'}).join('')+'</div><button class="btn" onclick="hostStart()">HOST ON LAPTOP</button><button class="btn" style="background:var(--grn)" onclick="joinScreen()">JOIN ON PHONE</button><div style="font-size:18px;margin-top:12px">Public wifi not working? Test mode runs two tabs of the same browser with no internet needed.</div><button class="btn" style="font-size:10px" onclick="LOCAL=true;hostStart()">HOST (TEST MODE)</button><button class="btn" style="font-size:10px;background:var(--grn)" onclick="LOCAL=true;joinScreen()">JOIN (TEST MODE)</button></div>';
+function home(){setTimeout(homeExtra,0);$('app').innerHTML='<div class="panel" style="text-align:center;max-width:560px"><h2>CHRISTMAS JEOPARDY: PART 2.</h2><div class="av" style="margin:14px 0">'+AV.map(function(x,i){return '<div style="animation:pulse 1.5s steps(2) '+(i*.1)+'s infinite">'+IMG(i,64)+'</div>'}).join('')+'</div><button class="btn" onclick="newHost()">HOST ON LAPTOP</button><button class="btn" style="background:var(--grn)" onclick="joinScreen()">JOIN ON PHONE</button><div style="font-size:18px;margin-top:12px">Public wifi not working? Test mode runs two tabs of the same browser with no internet needed.</div><button class="btn" style="font-size:10px" onclick="LOCAL=true;newHost()">HOST (TEST MODE)</button><button class="btn" style="font-size:10px;background:var(--grn)" onclick="LOCAL=true;joinScreen()">JOIN (TEST MODE)</button></div>';
 var sv=localStorage.getItem('cj');if(sv){try{sv=JSON.parse(sv);$('app').insertAdjacentHTML('beforeend','<button class="btn next" style="font-size:14px;padding:16px 24px" onclick="rejoin()">REJOIN '+esc(NAMES[sv.av])+' ('+sv.code+')</button>')}catch(e){}}}
 /* ===== ABLY RELAY (paste your key below; leave as is to use the PeerJS fallback) ===== */
 var AK='PASTE_ABLY_KEY_HERE';
@@ -134,19 +134,19 @@ if(window.addEventListener)window.addEventListener('beforeunload',function(){sel
 function rtNew(o){return LOCAL?new LocalRT(o):new Ably.Realtime(o)}
 function useAbly(){return LOCAL||(typeof Ably!=='undefined'&&AK.indexOf('PASTE')<0)}
 var AB,CH,JOINED=false,CID=(Math.random()+'').slice(2)+Date.now();
-function hostAbly(){H.code=rcode();H.cx={};H.ready=false;
+function hostAbly(){H.code=RESUME?RESUME.code:rcode();H.cx={};H.ready=false;
 try{AB=rtNew({key:AK,clientId:'host-'+H.code})}catch(e){hostFail('Could not start: '+e.message);return}
 CH=AB.channels.get('xmasjep-'+H.code);
 setTimeout(function(){if(!H.ready)hostFail('Could not reach the connection service. Check the internet and try again.')},12000);
 AB.connection.on('failed',function(){if(!H.ready)hostFail('Connection failed. Check the Ably key in the file.')});
-CH.subscribe('up',function(msg){var d=msg.data||{},c=H.cx[d.cid];if(!c)c=H.cx[d.cid]={open:true,cid:d.cid,send:function(m){CH.publish('dn:'+d.cid,m)}};c.open=true;hmsg(c,d.m)});
+CH.subscribe('up',function(msg){var d=msg.data||{},c=H.cx[d.cid];if(!c)c=H.cx[d.cid]={open:true,cid:d.cid,send:function(m){CH.publish('dn:'+d.cid,m)}};c.open=true;var pp=H.players[d.av];if(pp&&pp.conn!==c&&d.m&&d.m.t!='join'){pp.conn=c;pp.on=true}hmsg(c,d.m)});
 CH.presence.subscribe('leave',function(pm){var c=H.cx[pm.clientId];if(!c)return;c.open=false;for(var k in H.players)if(H.players[k].conn===c)H.players[k].on=false;hrender()});
-CH.presence.enter({host:1},function(err){if(err){hostFail('Connection error: '+err.message);return}H.ready=true;$('stk').textContent='ROOM '+H.code;hrender()})}
+CH.presence.enter({host:1},function(err){if(err){hostFail('Connection error: '+err.message);return}H.ready=true;$('stk').textContent='ROOM '+H.code;applyResume();hrender();pushAll()})}
 function connectAbly(code,av){CODE=code;ME=av;JOINED=false;clearTimeout(JT);if(AB)try{AB.close()}catch(e){}
 var re=!!PS;if(!re)$('app').innerHTML='<div class="panel" style="text-align:center"><h2>CONNECTING...</h2></div>';
 JT=setTimeout(function(){if(!PS){joinScreen();$('er').textContent='COULD NOT REACH THE HOST. CHECK THE CODE AND THAT THE HOST SCREEN IS OPEN.'}},15000);
 AB=rtNew({key:AK,clientId:CID});CH=AB.channels.get('xmasjep-'+code);
-C={send:function(m){CH.publish('up',{cid:CID,m:m})}};
+C={send:function(m){CH.publish('up',{cid:CID,av:ME,m:m})}};
 CH.subscribe('dn:'+CID,function(msg){pmsg(msg.data)});
 CH.subscribe('S',function(msg){var d=msg.data||{},st=d.per&&d.per[ME];if(!JOINED||!st)return;if(d.g)st.g=d.g;pmsg(st)});
 AB.connection.on(function(sc){if(sc.current=='connected'&&JOINED)C.send({t:'join',av:ME,tok:TOK});else if(JOINED&&(sc.current=='disconnected'||sc.current=='suspended'))$('app').innerHTML='<div class="big" style="position:static;min-height:60vh"><h2>RECONNECTING...</h2>'+IMG(ME,96)+'</div>';else if(!JOINED&&sc.current=='failed'){joinScreen();$('er').textContent='CONNECTION FAILED'}});
@@ -154,13 +154,20 @@ CH.presence.enter({av:av},function(){CH.presence.get(function(err,mem){var h=(me
 /* ===== HOST ===== */
 var H={players:{},phase:'lobby',round:0,used:{},clue:null,open:false,ex:[],cur:null,fin:{},log:[],found:{},t0:0},peer;
 function rcode(){var s='',L='ABCDEFGHJKLMNPQRSTUVWXYZ';for(var i=0;i<4;i++)s+=L[Math.floor(Math.random()*L.length)];return s}
+/* ===== AUTOSAVE: the host game is saved in this browser after every screen change ===== */
+var RESUME=null;
+function saveGame(){try{if(!H.code)return;var pl={};for(var k in H.players){var p=H.players[k];pl[k]={av:p.av,score:p.score,p3:p.p3||0,tok:p.tok}}var o={t:Date.now(),local:LOCAL,code:H.code,phase:H.phase,round:H.round,used:H.used,dd:H.dd,picker:H.picker,mem:H.mem,log:H.log,found:H.found,fin:H.fin,prev:H.prev,clue:H.clue,cur:H.cur,ex:H.ex,open:H.open,flip:H.flip,bz:H.bz,first:H.first,tl:H.tl,si:H.si,rev:H.rev,t0:H.t0,players:pl};if(H.p3)o.p3={prac:H.p3.prac,i:H.p3.i,st:H.p3.st,tl:H.p3.tl,ans:H.p3.ans,res:H.p3.res,grp:H.p3.grp,awarded:H.p3.awarded};localStorage.setItem('cjsave',JSON.stringify(o))}catch(e){}}
+function applyResume(){if(!RESUME)return;var r=RESUME;RESUME=null;['round','used','dd','picker','mem','log','found','fin','prev','clue','cur','ex','open','flip','bz','first','tl','si','rev','t0'].forEach(function(k){if(r[k]!==undefined)H[k]=r[k]});H.players={};for(var k in r.players){var q=r.players[k];H.players[k]={av:q.av,score:q.score,p3:q.p3,tok:q.tok,on:false}}H.ex=H.ex||[];H.phase=r.phase=='trans'?'board':r.phase=='drum'?'podium':r.phase;if(r.phase=='drum')H.rev=4;if(r.p3){H.p3=r.p3;H.p3.list=r.p3.prac?[P3_PRAC]:P3_PROMPTS}if(H.phase=='board'&&board()>=total(H.round)){if(H.round==0)H.round=1;else H.phase='final'}if(H.phase=='clue'&&H.cur!=null&&!H.flip&&H.tl>0)startTimer(H.tl);if(H.phase=='p3'&&H.p3&&H.p3.st=='ask'&&H.p3.tl>0)p3Run()}
+function hostResume(){var sv;try{sv=JSON.parse(localStorage.getItem('cjsave'))}catch(e){}if(!sv)return;RESUME=sv;LOCAL=!!sv.local;hostStart()}
+function newHost(){if(localStorage.getItem('cjsave')&&!confirm('A saved game exists. Starting a new game will replace it. Continue?'))return;RESUME=null;hostStart()}
+function homeExtra(){var hs=localStorage.getItem('cjsave');if(!hs)return;try{hs=JSON.parse(hs)}catch(e){return}$('app').insertAdjacentHTML('beforeend','<button class="btn next" style="font-size:12px;padding:16px 24px" onclick="hostResume()">RESUME HOST GAME (ROOM '+hs.code+')</button><button class="btn" style="font-size:10px;display:block;margin:6px auto" onclick="localStorage.removeItem(\'cjsave\');home()">DELETE SAVED GAME</button>')}
 function hostFail(m){$('app').innerHTML='<div class="panel" style="max-width:560px"><h2>HOST ERROR</h2><p>'+m+'</p><button class="btn" onclick="home()">BACK</button><button class="btn" style="background:var(--grn)" onclick="hostStart()">TRY AGAIN</button><button class="btn" style="font-size:10px" onclick="LOCAL=true;hostStart()">USE TEST MODE</button></div>'}
 function hostStart(){startBG();if(useAbly()){hostAbly();return}if(typeof Peer==='undefined'){hostFail('The multiplayer library did not load. Open this file in Chrome or Safari from a hosted link (like Tiiny.host) with internet on, not inside a preview window.');return}
 $('app').innerHTML='<div class="panel" style="text-align:center"><h2>STARTING HOST...</h2></div>';
-H.ready=false;H.code=rcode();try{peer=new Peer('xmasjep-'+H.code,ICE)}catch(e){hostFail('Could not start: '+e.message);return}
+H.ready=false;H.code=RESUME?RESUME.code:rcode();try{peer=new Peer('xmasjep-'+H.code,ICE)}catch(e){hostFail('Could not start: '+e.message);return}
 setTimeout(function(){if(!H.ready)hostFail('Could not reach the connection server. Check the internet, turn off any VPN or ad blocker, and try again.')},10000);
-peer.on('error',function(e){if(e.type=='unavailable-id'){hostStart()}else if(!H.ready)hostFail('Connection error: '+e.type+'.')});
-peer.on('open',function(){H.ready=true;$('stk').textContent='ROOM '+H.code;hrender()});
+peer.on('error',function(e){if(e.type=='unavailable-id'){setTimeout(hostStart,RESUME?2500:0)}else if(!H.ready)hostFail('Connection error: '+e.type+'.')});
+peer.on('open',function(){H.ready=true;$('stk').textContent='ROOM '+H.code;applyResume();hrender()});
 peer.on('connection',function(c){c.on('data',function(m){hmsg(c,m)});c.on('close',function(){for(var k in H.players)if(H.players[k].conn===c){H.players[k].on=false;hrender()}})})}
 function pst(p){var ph=H.phase;
 if(H.paused&&ph!='conn'&&ph!='prac'&&ph!='p3')return {t:'s',ph:'wait',score:p.score,msg:'PAUSED'};
@@ -243,7 +250,7 @@ function phonePop(m){if(m.ti==null||m.ti<0)return;if(typeof navigator!=='undefin
 function p3Pop(av,t){if(t==4){p3Kr(av);return}if(t<2){if(t==1)sfx('good');return}var tr=P3_TIERS[t],n=++ppn,o=$('ov');if(o)o.insertAdjacentHTML('beforeend','<div class="pp" id="pp'+n+'" style="background:'+tr.c+';top:'+(14+(n%4)*13)+'%">'+IMG(av,48)+'<span>'+esc(NAMES[av])+' GOT '+tr.k+'!</span></div>');sfx(t==4?'win':t==3?'round':'good');setTimeout(function(){var e=$('pp'+n);if(e&&e.remove)e.remove()},2200)}
 function p3Credit(av,pts,t){var P=H.p3,p=H.players[av],r=P.res[av]||(P.res[av]={pts:0,n:0,top:-1});r.pts+=pts;if(t>r.top)r.top=t;if(!P.prac){p.score+=pts;p.p3=(p.p3||0)+pts}p3Pop(av,t)}
 function p3Add(p,tx){var P=H.p3,pr=P.list[P.i],arr=P.ans[p.av]||(P.ans[p.av]=[]),cn=pr.city?canon(tx):tx,n=norm(cn);if(!n||arr.length>=P3_MAXANS||arr.some(function(x){return sameAns(norm(x.c||x.a),n)}))return;var t=-1,lab='';if(pr.any){if(!gib(tx))t=0}else{var m=p3Match(pr,n);if(m){t=m.t;lab=m.l}}arr.push({a:tx,c:cn,t:t});var r=P.res[p.av]||(P.res[p.av]={pts:0,n:0,top:-1});r.n++;if(t>=0){p3Credit(p.av,P3_TIERS[t].p,t);if(pr.any&&!P.prac)H.mem.push({av:p.av,txt:tx})}if(p.conn)p.conn.send({t:'fb',i:arr.length-1,k:t>=0?P3_TIERS[t].k+' +'+P3_TIERS[t].p:'',ti:t,cr:(t>=0&&lab&&norm(tx)!=norm(lab))?lab:''})}
-function p3Live(){var P=H.p3,tot=0;for(var k in P.ans)tot+=P.ans[k].length;var e=$('p3c');if(e)e.textContent=tot;raceGo()}
+function p3Live(){saveGame();var P=H.p3,tot=0;for(var k in P.ans)tot+=P.ans[k].length;var e=$('p3c');if(e)e.textContent=tot;raceGo()}
 function p3End(){clearInterval(H.pt);if(!H.p3||H.p3.st!='ask')return;var P=H.p3,pr=P.list[P.i],gs=[];P.st='rev';if(!pr.any)Object.keys(P.ans).forEach(function(av){P.ans[av].forEach(function(x){if(x.t>=0)return;var n=norm(x.c||x.a),g=null;for(var i=0;i<gs.length;i++)if(n&&sameAns(gs[i].n,n)){g=gs[i];break}if(!g){g={n:n,label:x.c||x.a,it:[],tt:-1};gs.push(g)}g.it.push({av:+av,raw:x.a})})});gs.forEach(function(g){g.pl=gpl(g)});gs.sort(function(a,b){return b.pl.length-a.pl.length});P.grp=gs;if(!gs.length)P.awarded=true;sfx('round');pushAll();hrender();raceGo()}
 function p3Click(i){var P=H.p3;if(P.awarded)return;var g=P.grp[i];g.tt=(g.tt+2)%6-1;hrender()}
 function p3Award(){var P=H.p3;if(P.awarded)return;P.awarded=true;P.grp.forEach(function(g){if(g.tt<0)return;g.it.forEach(function(x){p3Credit(x.av,P3_TIERS[g.tt].p,g.tt)})});sfx('good');pushAll();hrender()}
@@ -295,7 +302,7 @@ h='<div class="panel"><h2>CONNECTIONS</h2><div class="grid" style="grid-template
 else if(ph=='stand2')h=standings('PART 2 STANDINGS',"go('p3how')",'NEXT');
 else if(ph=='podium')h=podium();
 else if(ph=='stand3')h=standings('FINAL STANDINGS',"go('podium')",'NEXT');
-if(ph!='lobby')h+='<button class="btn" style="position:fixed;top:6px;right:6px;z-index:70;margin:0" onclick="pause()">'+(H.paused?'RESUME':'PAUSE')+'</button>';if(SHOW_SKIP&&ph!='lobby')h+='<button class="btn" style="position:fixed;bottom:6px;right:6px;z-index:75;margin:0;font-size:10px;padding:8px;opacity:.7" onclick="skipPage()">SKIP &gt;&gt;</button>';if(H.paused)h+='<div class="big" style="z-index:65"><h1>PAUSED</h1></div>';a.innerHTML=h;if(ph=='p3')setTimeout(raceGo,60)}
+if(ph!='lobby')h+='<button class="btn" style="position:fixed;top:6px;right:6px;z-index:70;margin:0" onclick="pause()">'+(H.paused?'RESUME':'PAUSE')+'</button>';if(SHOW_SKIP&&ph!='lobby')h+='<button class="btn" style="position:fixed;bottom:6px;right:6px;z-index:75;margin:0;font-size:10px;padding:8px;opacity:.7" onclick="skipPage()">SKIP &gt;&gt;</button>';if(H.paused)h+='<div class="big" style="z-index:65"><h1>PAUSED</h1></div>';a.innerHTML=h;saveGame();if(ph=='p3')setTimeout(raceGo,60)}
 function podium(){var rv=H.rev==null?4:H.rev,all=Object.keys(H.players).map(function(k){return H.players[k]}).sort(function(x,y){return y.score-x.score}),ps=all.slice(0,3),cf='';if(rv>=3)for(var i=0;i<60;i++)cf+='<div class="cf" style="left:'+(Math.random()*100)+'vw;background:'+['#ff2b3d','#19e05a','#ffe229','#29b6ff','#b45cff'][i%5]+';animation-duration:'+(2+Math.random()*3)+'s;animation-delay:'+(Math.random()*3)+'s"></div>';
 var hh=[200,130,90],cc=['#ffd700','#c0c0c0','#cd7f32'],vis=[3,2,1];
 var cols=[1,0,2].map(function(r){var p=ps[r];if(!p||rv<vis[r])return '<div style="width:150px"></div>';return '<div style="text-align:center;width:150px">'+IMG(p.av,110)+'<div class="pf" style="font-size:12px;margin:6px 0">'+esc(NAMES[p.av])+'</div><div class="pf" style="height:'+hh[r]+'px;background:'+cc[r]+';border:4px solid #fff;color:#000;font-size:28px;padding-top:10px">'+(r+1)+'<div style="font-size:14px;margin-top:8px">'+p.score+'</div></div></div>'}).join('');
